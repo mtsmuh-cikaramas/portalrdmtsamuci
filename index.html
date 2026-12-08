@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="theme-color" content="#15803d">
+  <link rel="icon" type="image/png" href="icon-192.png?v=20261208132054">
+  <link rel="apple-touch-icon" href="icon-192.png?v=20261208132054">
+  <link rel="manifest" href="manifest.json?v=20261208132054">
+  <title>Portal RDM - MAS Muhammadiyah Cikaramas</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f0f4f8;
+      color: #1e293b;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .card {
+      background: #ffffff;
+      max-width: 440px;
+      width: 100%;
+      padding: 32px 26px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+      text-align: center;
+    }
+    .logo {
+      width: 84px;
+      height: 84px;
+      object-fit: contain;
+      margin: 0 auto 14px;
+      display: block;
+    }
+    h1 { font-size: 1.35rem; margin-bottom: 4px; color: #0f172a; }
+    .subtitle { font-size: 0.9rem; color: #475569; font-weight: 600; margin-bottom: 18px; }
+    .status {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .status.online { background: #dcfce7; color: #166534; }
+    .status.offline { background: #fee2e2; color: #991b1b; }
+    p { font-size: 0.93rem; line-height: 1.55; color: #475569; margin-bottom: 22px; }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-primary { background: #15803d; color: #ffffff; }
+    .btn-primary:hover { background: #166534; }
+    .btn-disabled { background: #cbd5e1; color: #64748b; pointer-events: none; }
+    .btn-install {
+      margin-top: 12px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      display: none;
+    }
+    .btn-install:hover { background: #dbeafe; }
+    .footer { margin-top: 20px; font-size: 0.78rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="logo.png?v=20261208132054" alt="Logo MAS Muhammadiyah Cikaramas" class="logo">
+    <h1>Rapor Digital Madrasah</h1>
+    <div class="subtitle">MAS Muhammadiyah Cikaramas</div>
+    <div id="statusBadge" class="status">Memeriksa koneksi server...</div>
+    <p id="deskripsi">Mohon tunggu sebentar, sistem sedang memeriksa status server RDM madrasah.</p>
+    <a id="btnMasuk" href="#" rel="noreferrer" class="btn btn-disabled">Menunggu Server...</a>
+    <button id="btnInstall" type="button" class="btn btn-install">Pasang Aplikasi di Layar Utama</button>
+    <div class="footer" id="waktuCek">Menghubungkan ke server pusat...</div>
+  </div>
+
+  <script>
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzkbuHIrCrEpNk4MkjdNc7Nd7vHBeOx3RIffu7Vlp9Agtf_GHEOut6oykJuBLYHukEhrw/exec";
+    const DIRECT_LOGIN = true;
+    let timerMuat = null;
+    let sedangCek = false;
+
+    function buildPortalDestino(baseUrl) {
+      try {
+        const portalOrigin = window.location.href.split("?")[0].split("#")[0];
+        const u = new URL(baseUrl);
+        u.searchParams.set("rdm_portal", portalOrigin);
+        return u.toString();
+      } catch (e) {
+        return baseUrl;
+      }
+    }
+
+    async function cekDomainSiap(baseUrl) {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 4500);
+      try {
+        await fetch(baseUrl.replace(/\/+$/, "") + "/__rdm_status?t=" + Date.now(), {
+          mode: "no-cors",
+          cache: "no-store",
+          signal: ctrl.signal
+        });
+        clearTimeout(tid);
+        return true;
+      } catch (e) {
+        clearTimeout(tid);
+        return false;
+      }
+    }
+
+    async function muatUrlTerbaru() {
+      if (sedangCek) return;
+      sedangCek = true;
+
+      const badge = document.getElementById("statusBadge");
+      const deskripsi = document.getElementById("deskripsi");
+      const btn = document.getElementById("btnMasuk");
+      const waktu = document.getElementById("waktuCek");
+
+      try {
+        const res = await fetch(GAS_WEB_APP_URL + "?t=" + Date.now(), { cache: "no-store" });
+        const data = await res.json();
+
+        if (data.ok && data.url) {
+          const destUrl = buildPortalDestino(data.url);
+          btn.href = destUrl;
+
+          if (DIRECT_LOGIN) {
+            badge.className = "status online";
+            badge.textContent = "Menghubungkan ke RDM...";
+            deskripsi.textContent = "Server RDM aktif. Memastikan jalur DNS siap sebelum membuka halaman login...";
+            btn.className = "btn btn-primary";
+            btn.textContent = "Masuk ke RDM Sekarang";
+            waktu.textContent = "Memverifikasi jangkauan server...";
+
+            const siap = await cekDomainSiap(data.url);
+            if (siap) {
+              if (timerMuat) clearInterval(timerMuat);
+              badge.textContent = "Mengalihkan ke RDM...";
+              deskripsi.textContent = "Membuka halaman login RDM secara otomatis...";
+              window.location.replace(destUrl);
+              return;
+            } else {
+              badge.className = "status";
+              badge.textContent = "Menyiapkan Jalur Server...";
+              deskripsi.textContent = "Server baru saja dibuka, menunggu DNS aktif (mencoba ulang otomatis dalam beberapa detik)...";
+              waktu.textContent = "Terakhir dicek: " + new Date().toLocaleTimeString("id-ID");
+              return;
+            }
+          }
+
+          badge.className = "status online";
+          badge.textContent = "Server RDM Aktif";
+          deskripsi.textContent = "Server RDM sedang online. Silakan klik tombol di bawah untuk mulai mengisi nilai.";
+          btn.className = "btn btn-primary";
+          btn.textContent = "Masuk ke RDM Sekarang";
+        } else {
+          badge.className = "status offline";
+          badge.textContent = "Server RDM Sedang Ditutup";
+          deskripsi.textContent = "Server RDM sedang tidak aktif atau di luar jam operasional. Halaman ini akan otomatis aktif kembali saat server dibuka oleh operator.";
+          btn.href = "#";
+          btn.className = "btn btn-disabled";
+          btn.textContent = "Server Belum Dibuka";
+        }
+        waktu.textContent = "Terakhir dicek: " + new Date().toLocaleTimeString("id-ID");
+      } catch (err) {
+        badge.className = "status offline";
+        badge.textContent = "Gagal Memeriksa Status";
+        deskripsi.textContent = "Periksa koneksi internet Anda, lalu muat ulang halaman ini.";
+      } finally {
+        sedangCek = false;
+      }
+    }
+
+    let deferredPrompt = null;
+    const btnInstall = document.getElementById("btnInstall");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      btnInstall.style.display = "block";
+    });
+
+    btnInstall.addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      btnInstall.style.display = "none";
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js?v=20261208132054").catch(() => {});
+    }
+
+    muatUrlTerbaru();
+    timerMuat = setInterval(muatUrlTerbaru, 4000);
+  </script>
+</body>
+</html>
